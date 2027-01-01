@@ -1,4 +1,4 @@
-const { test } = require("node:test");
+const { test, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
 
@@ -14,6 +14,8 @@ Object.assign(process.env, {
 });
 
 const app = require("../src/app");
+const { closeQueues } = require("../src/config/redis");
+after(closeQueues);
 const sequelize = require("../src/config/db");
 const User = require("../src/models/user.model");
 const RefreshSession = require("../src/models/refresh-session.model");

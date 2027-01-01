@@ -43,7 +43,10 @@ const Provider = sequelize.define(
     timezone: {
       type: DataTypes.STRING(64),
       allowNull: false,
-      defaultValue: "Asia/Kolkata"
+      defaultValue: "Asia/Kolkata",
+      validate: {
+        isIn: [["Asia/Kolkata"]]
+      }
     },
 
     status: {

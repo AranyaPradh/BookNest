@@ -53,6 +53,11 @@ const authenticate = async (req, res, next) => {
       });
     }
 
+    // A pre-promotion customer token must not acquire administrator privileges.
+    if (user.role === "admin" && decoded.role !== "admin") {
+      return res.status(401).json({ success: false, message: "Sign in again to access your administrator account" });
+    }
+
     req.user = {
       id: user.id,
       name: user.name,

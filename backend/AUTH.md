@@ -41,4 +41,42 @@ Only one refresh request should be in flight per session, including across brows
 tabs. Reusing a rotated token revokes its whole family and requires login again.
 Logout prevents token renewal; previously issued access JWTs remain valid until expiry.
 
-`npm test` runs automated tests with model stubs and does not modify the database.
+## Administrator provisioning
+
+Apply migrations before using administrator provisioning. On a new installation,
+run `npm run bootstrap:admin` from an interactive terminal with the deployment's
+database configuration. It prompts for credentials with password input hidden,
+hashes the password, and refuses to create an account if an administrator already
+exists. This trusted operator command is the only first-admin bootstrap path.
+
+For additional administrators, register a dedicated staff account through normal
+signup, then have an existing administrator call:
+
+```http
+POST /api/v1/admin/admins
+Authorization: Bearer <existing-admin-access-token>
+Content-Type: application/json
+```
+
+```json
+{
+  "email": "staff@example.com",
+  "current_password": "<the acting administrator's password>"
+}
+```
+
+The endpoint promotes only an active customer account without a provider
+application. It requires the acting administrator's current password, applies
+rate limiting, and records who granted access in `admin_role_grants` within the
+same transaction. The account's password remains unchanged. Provider accounts and
+applications use their existing approval workflow.
+
+Promotion revokes the target's refresh sessions. Access tokens issued before
+promotion cannot be used for the administrator account; the new administrator
+must log in again. Administrator records created before this feature do not
+receive fabricated historical audit entries. Public signup continues to reject
+client-supplied roles.
+
+Automated checks live in `test/*.test.js`. Run explicitly selected test files;
+the current default discovery also finds the manual `src/test-slot-queue.js`
+helper, which can enqueue a real Redis job.

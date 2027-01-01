@@ -32,19 +32,11 @@ const providerApplicationSchema = Joi.object({
     .max(1000)
     .required(),
 
+  // Scheduling and the daily refresh currently use India Standard Time.
   timezone: Joi.string()
     .trim()
+    .valid("Asia/Kolkata")
     .default("Asia/Kolkata")
-    .custom((value, helpers) => {
-      try {
-        new Intl.DateTimeFormat("en-US", {
-          timeZone: value
-        });
-        return value;
-      } catch {
-        return helpers.error("any.invalid");
-      }
-    })
 });
 
 module.exports = {

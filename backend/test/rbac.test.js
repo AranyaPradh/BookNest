@@ -1,4 +1,4 @@
-const { test } = require("node:test");
+const { test, after } = require("node:test");
 const assert = require("node:assert/strict");
 
 Object.assign(process.env, {
@@ -14,6 +14,8 @@ Object.assign(process.env, {
 const express = require("express");
 const jwt = require("jsonwebtoken");
 const app = require("../src/app");
+const { closeQueues } = require("../src/config/redis");
+after(closeQueues);
 const User = require("../src/models/user.model");
 const { authenticate } = require("../src/middlewares/auth.middleware");
 const { authorize } = require("../src/middlewares/role.middleware");

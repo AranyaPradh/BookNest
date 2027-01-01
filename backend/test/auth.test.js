@@ -1,4 +1,4 @@
-const { test } = require("node:test");
+const { test, after } = require("node:test");
 const assert = require("node:assert/strict");
 
 // Tests use model stubs and never connect to a database.
@@ -13,6 +13,8 @@ Object.assign(process.env, {
 });
 
 const app = require("../src/app");
+const { closeQueues } = require("../src/config/redis");
+after(closeQueues);
 const User = require("../src/models/user.model");
 const sequelize = require("../src/config/db");
 const { registerUser } = require("../src/services/auth.service");

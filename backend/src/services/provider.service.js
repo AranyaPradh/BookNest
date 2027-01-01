@@ -1,45 +1,38 @@
-const { UniqueConstraintError } = require("sequelize");
+const { UniqueConstraintError, Transaction } = require("sequelize");
 const Provider = require("../models/provider.model");
+const User = require("../models/user.model");
+const sequelize = require("../config/db");
 
 const applyProvider = async (userId, data) => {
-  // Check whether this user already applied
-  const existingProvider = await Provider.findOne({
-    where: {
-      owner_id: userId
-    }
-  });
-
-  if (existingProvider) {
-    const error = new Error(
-      "Provider application already exists"
-    );
-    error.statusCode = 409;
-    throw error;
-  }
-
   try {
-    // Create a pending provider application
-    const provider = await Provider.create({
-      owner_id: userId,
-      business_name: data.business_name,
-      description: data.description || null,
-      phone: data.phone,
-      address: data.address,
-      timezone: data.timezone,
-      status: "pending"
+    return await sequelize.transaction({
+      isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED
+    }, async (transaction) => {
+      // Serialize application submission with administrative role changes.
+      const user = await User.findByPk(userId, { transaction, lock: transaction.LOCK.UPDATE });
+      if (!user || !user.is_active || user.role !== "customer") {
+        throw Object.assign(new Error("Active customer account required"), { statusCode: 403 });
+      }
+      const existingProvider = await Provider.findOne({
+        where: { owner_id: userId }, transaction
+      });
+      if (existingProvider) {
+        throw Object.assign(new Error("Provider application already exists"), { statusCode: 409 });
+      }
+      return Provider.create({
+        owner_id: userId,
+        business_name: data.business_name,
+        description: data.description || null,
+        phone: data.phone,
+        address: data.address,
+        timezone: data.timezone,
+        status: "pending"
+      }, { transaction });
     });
-
-    return provider;
   } catch (error) {
-    // Handles simultaneous applications
     if (error instanceof UniqueConstraintError) {
-      const conflict = new Error(
-        "Provider application already exists"
-      );
-      conflict.statusCode = 409;
-      throw conflict;
+      throw Object.assign(new Error("Provider application already exists"), { statusCode: 409 });
     }
-
     throw error;
   }
 };

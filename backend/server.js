@@ -1,6 +1,8 @@
 const env = require("./src/config/env");
 const app = require("./src/app.js");
 const sequelize = require("./src/config/db.js");
+const { closeQueues } = require("./src/config/redis");
+const { closeResources } = require("./src/utils/close-resources");
 
 let server;
 let shuttingDown = false;
@@ -9,17 +11,14 @@ async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`${signal}: shutting down`);
-  const timeout = setTimeout(() => process.exit(1), 10000);
-  timeout.unref();
-
   try {
-    if (server) {
-      await new Promise((resolve, reject) => {
+    await closeResources([
+      () => server && new Promise((resolve, reject) => {
         server.close((error) => error ? reject(error) : resolve());
-      });
-    }
-    await sequelize.close();
-    clearTimeout(timeout);
+      }),
+      closeQueues,
+      () => sequelize.close(),
+    ], 10000);
   } catch (error) {
     console.error("Shutdown failed:", error.message);
     process.exit(1);
@@ -45,8 +44,10 @@ async function startServer() {
       shutdown("Server error");
     });
   } catch (error) {
+    if (shuttingDown) return;
     console.error("Server startup failed:", error.message);
-    process.exit(1);
+    process.exitCode = 1;
+    await shutdown("Startup failure");
   }
 }
 

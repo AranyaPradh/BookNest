@@ -1,0 +1,311 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0"
+  />
+  <title>BookNest - Razorpay Test</title>
+
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: #f1f5f9;
+      margin: 0;
+      padding: 40px 20px;
+    }
+
+    .container {
+      max-width: 500px;
+      margin: auto;
+      background: white;
+      padding: 30px;
+      border-radius: 12px;
+      box-shadow: 0 8px 25px rgba(0,0,0,0.08);
+    }
+
+    h2 {
+      margin-top: 0;
+      color: #0f172a;
+    }
+
+    p {
+      color: #64748b;
+      line-height: 1.6;
+    }
+
+    label {
+      display: block;
+      margin-top: 20px;
+      margin-bottom: 8px;
+      font-weight: bold;
+    }
+
+    input {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      font-size: 14px;
+    }
+
+    button {
+      width: 100%;
+      margin-top: 25px;
+      padding: 13px;
+      background: #2563eb;
+      color: white;
+      border: none;
+      border-radius: 7px;
+      cursor: pointer;
+      font-size: 15px;
+      font-weight: bold;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    #result {
+      margin-top: 24px;
+      padding: 14px;
+      background: #f8fafc;
+      border-radius: 8px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: 13px;
+      line-height: 1.6;
+      display: none;
+    }
+
+    .success {
+      color: #166534;
+    }
+
+    .error {
+      color: #b91c1c;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="container">
+    <h2>BookNest Payment Test</h2>
+
+    <p>
+      Razorpay Test Mode. No real money
+      will be charged.
+    </p>
+
+    <label for="bookingId">Booking ID</label>
+    <input
+      type="text"
+      id="bookingId"
+      placeholder="Enter fresh booking ID"
+      autocomplete="off"
+    />
+
+    <label for="customerToken">
+      Customer Access Token
+    </label>
+    <input
+      type="password"
+      id="customerToken"
+      placeholder="Enter customer JWT"
+      autocomplete="off"
+    />
+
+    <button id="payButton" type="button">
+      Pay with Razorpay
+    </button>
+
+    <div id="result" role="status"></div>
+  </main>
+
+  <script>
+    const payButton = document.getElementById("payButton");
+    const resultBox = document.getElementById("result");
+
+    function showResult(message, isError = false) {
+      resultBox.style.display = "block";
+      resultBox.className = isError ? "error" : "success";
+      resultBox.textContent =
+        typeof message === "string"
+          ? message
+          : JSON.stringify(message, null, 2);
+    }
+
+    async function apiRequest(path, token, body) {
+      const response = await fetch(path, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(body),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        const error = new Error(
+          data.message || "API request failed"
+        );
+        error.details = data;
+        throw error;
+      }
+
+      return data;
+    }
+
+    async function startPayment() {
+      const bookingId = document
+        .getElementById("bookingId")
+        .value.trim();
+
+      const token = document
+        .getElementById("customerToken")
+        .value.trim();
+
+      if (!/^[1-9]\d*$/.test(bookingId) || !token) {
+        showResult(
+          "Please enter a valid booking ID and customer JWT.",
+          true
+        );
+        return;
+      }
+
+      if (typeof Razorpay === "undefined") {
+        showResult(
+          "Razorpay Checkout could not load.",
+          true
+        );
+        return;
+      }
+
+      payButton.disabled = true;
+      showResult("Creating Razorpay order...");
+
+      try {
+        const orderResponse = await apiRequest(
+          "/api/v1/payments/orders",
+          token,
+          { booking_id: bookingId }
+        );
+
+        const order = orderResponse.data;
+
+        if (!order.razorpay_key_id.startsWith("rzp_test_")) {
+          throw new Error(
+            "Only Razorpay Test Mode is allowed."
+          );
+        }
+
+        if (
+          new Date(order.payment_expires_at).getTime() <=
+          Date.now()
+        ) {
+          throw new Error(
+            "Booking payment window expired. Create a new booking."
+          );
+        }
+
+        const options = {
+          key: order.razorpay_key_id,
+          amount: order.amount,
+          currency: order.currency,
+          order_id: order.razorpay_order_id,
+          name: "BookNest",
+          description: "Appointment Test Payment",
+
+          handler: async function (paymentResponse) {
+            showResult(
+              "Payment completed in Checkout. Verifying with backend..."
+            );
+
+            try {
+              const verification = await apiRequest(
+                "/api/v1/payments/verify",
+                token,
+                {
+                  booking_id: bookingId,
+                  razorpay_order_id:
+                    paymentResponse.razorpay_order_id,
+                  razorpay_payment_id:
+                    paymentResponse.razorpay_payment_id,
+                  razorpay_signature:
+                    paymentResponse.razorpay_signature,
+                }
+              );
+
+              if (
+                verification.data?.status !== "confirmed"
+              ) {
+                throw new Error(
+                  "Payment returned but booking is not confirmed."
+                );
+              }
+
+              showResult({
+                message: "Booking confirmed successfully!",
+                booking_id: bookingId,
+                booking_status: verification.data.status,
+                payment_id:
+                  paymentResponse.razorpay_payment_id,
+              });
+            } catch (error) {
+              showResult(
+                "Payment may have been captured, but booking " +
+                "confirmation is not established.\n" +
+                error.message +
+                "\nCheck the booking and payment status " +
+                "before retrying.",
+                true
+              );
+            } finally {
+              payButton.disabled = false;
+            }
+          },
+
+          modal: {
+            ondismiss: function () {
+              showResult("Checkout closed without confirmation.");
+              payButton.disabled = false;
+            },
+          },
+        };
+
+        const checkout = new Razorpay(options);
+
+        checkout.on("payment.failed", function (response) {
+          showResult(
+            response.error?.description ||
+              "Test payment failed.",
+            true
+          );
+          payButton.disabled = false;
+        });
+
+        checkout.open();
+      } catch (error) {
+        showResult(
+          error.details || error.message,
+          true
+        );
+        payButton.disabled = false;
+      }
+    }
+
+    payButton.addEventListener("click", startPayment);
+  </script>
+</body>
+</html>

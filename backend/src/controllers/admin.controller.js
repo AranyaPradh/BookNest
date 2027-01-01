@@ -1,13 +1,15 @@
 
 const {
   providerListSchema,
-  providerIdSchema
+  providerIdSchema,
+  adminGrantSchema
 } = require("../validators/admin.validator");
 
 const {
   listProviders,
   approveProvider,
-  rejectProvider
+  rejectProvider,
+  grantAdminRole
 } = require("../services/admin.service");
 
 const validationError = (res, error) => {
@@ -78,8 +80,24 @@ const rejectApplication = reviewApplication(
   "Provider application rejected successfully"
 );
 
+const addAdministrator = async (req, res, next) => {
+  try {
+    const { error, value } = adminGrantSchema.validate(req.body, { abortEarly: false });
+    if (error) return validationError(res, error);
+    const data = await grantAdminRole(req.user.id, value);
+    return res.status(200).json({
+      success: true,
+      message: "Administrator access granted successfully",
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 module.exports = {
   getProviders,
   approveApplication,
-  rejectApplication
+  rejectApplication,
+  addAdministrator
 };
